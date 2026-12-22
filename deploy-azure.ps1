@@ -61,6 +61,22 @@ if (-not ($existing -match "^Ingest__ApiKey$")) {
 }
 az webapp config appsettings set -g $ResourceGroup -n $AppName --settings $settings -o none
 
+# Optional Azure SQL storage. The value goes through a temporary file so characters in the password can't break the command.
+if (-not ($existing -match "^ConnectionStrings__ReflectDb$")) {
+    $sql = Read-Host "Azure SQL connection string (press Enter to keep data in memory)"
+    if ($sql) {
+        $tmp = [System.IO.Path]::GetTempFileName()
+        try {
+            $entry = @{ name = "ConnectionStrings__ReflectDb"; value = $sql; slotSetting = $false } | ConvertTo-Json -Compress
+            [System.IO.File]::WriteAllText($tmp, "[$entry]")
+            az webapp config appsettings set -g $ResourceGroup -n $AppName --settings "@$tmp" -o none
+            if ($LASTEXITCODE -ne 0) { throw "Could not save the connection string setting." }
+        }
+        finally { Remove-Item $tmp -Force }
+        Write-Host "Saved. On the SQL server's Networking page, allow Azure services so the app can connect."
+    }
+}
+
 Write-Host "`n== 6. Building" -ForegroundColor Cyan
 if (Test-Path publish) { Remove-Item publish -Recurse -Force }
 if (Test-Path app.zip) { Remove-Item app.zip -Force }

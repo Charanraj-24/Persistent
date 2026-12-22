@@ -14,7 +14,7 @@ public class NotificationsViewModel
     public int Unread => Items.Count(i => !i.IsRead);
     public int UnreadUrgent => Items.Count(i => !i.IsRead && i.Kind == NotificationKind.Urgent);
 
-    public async Task PrepareData(ICurrentUserService currentUser, NotificationReadState readState, IProviderProfileRepository providers,
+    public async Task PrepareData(ICurrentUserService currentUser, INotificationReadState readState, IProviderProfileRepository providers,
         IProviderClientRepository clients, IAppSessionRepository sessions, IMoodCheckInRepository checkIns, IAssessmentResultRepository assessments,
         IRtmTimeEntryRepository timeEntries, CancellationToken ct)
     {
@@ -26,10 +26,12 @@ public class NotificationsViewModel
             all.AddRange(ProviderNotificationRules.For(c.Id, c.FullName, snap.FlagsFor(c), rtm, snap.Today, snap.Today.AddDays(rtm.DaysRemainingInPeriod)));
         }
         var userId = currentUser.UserId ?? Guid.Empty;
-        Items = ProviderNotificationRules.Order(all).Take(30).Select(n => new NotificationItemViewModel
+        var top = ProviderNotificationRules.Order(all).Take(30).ToList();
+        var read = await readState.GetReadAsync(userId, top.Select(n => n.Key).ToList(), ct);
+        Items = top.Select(n => new NotificationItemViewModel
         {
             Key = n.Key, Kind = n.Kind, ClientId = n.ClientId, Title = n.Title, Detail = n.Detail, Icon = n.Icon,
-            IsRead = readState.IsRead(userId, n.Key)
+            IsRead = read.Contains(n.Key)
         }).OrderBy(i => i.IsRead).ThenBy(i => i.Kind).ToList();
     }
 }

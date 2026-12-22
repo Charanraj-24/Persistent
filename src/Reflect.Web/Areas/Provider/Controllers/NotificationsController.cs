@@ -13,7 +13,7 @@ namespace Reflect.Web.Areas.Provider.Controllers;
 public class NotificationsController : Controller
 {
     private readonly ICurrentUserService _currentUser;
-    private readonly NotificationReadState _readState;
+    private readonly INotificationReadState _readState;
     private readonly IProviderProfileRepository _providers;
     private readonly IProviderClientRepository _clients;
     private readonly IAppSessionRepository _sessions;
@@ -21,7 +21,7 @@ public class NotificationsController : Controller
     private readonly IAssessmentResultRepository _assessments;
     private readonly IRtmTimeEntryRepository _timeEntries;
 
-    public NotificationsController(ICurrentUserService currentUser, NotificationReadState readState, IProviderProfileRepository providers,
+    public NotificationsController(ICurrentUserService currentUser, INotificationReadState readState, IProviderProfileRepository providers,
         IProviderClientRepository clients, IAppSessionRepository sessions, IMoodCheckInRepository checkIns, IAssessmentResultRepository assessments,
         IRtmTimeEntryRepository timeEntries)
     {
@@ -57,7 +57,7 @@ public class NotificationsController : Controller
     public async Task<IActionResult> MarkAllRead(CancellationToken ct)
     {
         var vm = await LoadAsync(ct);
-        _readState.MarkRead(_currentUser.UserId ?? Guid.Empty, vm.Items.Select(i => i.Key));
+        await _readState.MarkReadAsync(_currentUser.UserId ?? Guid.Empty, vm.Items.Select(i => i.Key).ToList(), ct);
         return Json(new { unread = 0, urgent = 0 });
     }
 }

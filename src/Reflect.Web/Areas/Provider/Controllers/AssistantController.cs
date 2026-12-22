@@ -27,12 +27,12 @@ public class AssistantController : Controller
     private readonly IClinicalAssistant _assistant;
     private readonly ILogger<AssistantController> _log;
     private readonly bool _aiConfigured;
-    private readonly AssistantChatStore _chats;
+    private readonly IAssistantChatStore _chats;
 
     public AssistantController(ICurrentUserService currentUser, IProviderProfileRepository providers, IProviderClientRepository clients,
         IAppSessionRepository sessions, IMoodCheckInRepository checkIns, IAssessmentResultRepository assessments,
         IObservationRepository observations, IRtmTimeEntryRepository timeEntries, IClinicalAssistant assistant, ILogger<AssistantController> log,
-        Microsoft.Extensions.Options.IOptions<AssistantOptions> options, AssistantChatStore chats)
+        Microsoft.Extensions.Options.IOptions<AssistantOptions> options, IAssistantChatStore chats)
     {
         _chats = chats;
         _aiConfigured = options.Value.IsConfigured;
@@ -54,16 +54,18 @@ public class AssistantController : Controller
     public async Task<IActionResult> Ask(AssistantAskViewModel vm, CancellationToken ct)
     {
         var userId = _currentUser.UserId ?? Guid.Empty;
-        var prior = _chats.Get(userId, vm.ClientId);
+        var prior = await _chats.GetAsync(userId, vm.ClientId, ct);
         if (!await vm.PrepareData(_currentUser, _providers, _clients, _sessions, _checkIns, _assessments, _observations, _timeEntries, prior, ct))
             return BadRequest(new { ok = false, error = vm.Error });
 
         var reply = await _assistant.AskAsync(vm.Prompt, ct);
         var answer = vm.Pseudonymizer.Restore(reply.Answer);
         var now = DateTimeOffset.UtcNow;
-        _chats.Append(userId, vm.ClientId,
+        await _chats.AppendAsync(userId, vm.ClientId, new[]
+        {
             new AssistantChatMessage("user", vm.Question.Trim(), now, false, false, string.Empty),
-            new AssistantChatMessage("assistant", answer, now, reply.IsOffline, reply.IsError, reply.Model ?? string.Empty));
+            new AssistantChatMessage("assistant", answer, now, reply.IsOffline, reply.IsError, reply.Model ?? string.Empty)
+        }, ct);
 
         // Audit metadata only. Question and answer text are not logged.
         _log.LogInformation("Assistant query by user {UserId} about {Scope}: question {QuestionLength} chars, offline={Offline}, error={Error}.",
@@ -83,7 +85,7 @@ public class AssistantController : Controller
     public async Task<IActionResult> History(Guid? clientId, CancellationToken ct)
     {
         if (clientId.HasValue) await ClientScope.LoadAsync(clientId.Value, _currentUser, _providers, _clients, ct); // ownership check
-        var messages = _chats.Get(_currentUser.UserId ?? Guid.Empty, clientId);
+        var messages = await _chats.GetAsync(_currentUser.UserId ?? Guid.Empty, clientId, ct);
         return Json(new
         {
             ok = true,
@@ -97,7 +99,7 @@ public class AssistantController : Controller
     public async Task<IActionResult> ClearHistory(Guid? clientId, CancellationToken ct)
     {
         if (clientId.HasValue) await ClientScope.LoadAsync(clientId.Value, _currentUser, _providers, _clients, ct);
-        _chats.Clear(_currentUser.UserId ?? Guid.Empty, clientId);
+        await _chats.ClearAsync(_currentUser.UserId ?? Guid.Empty, clientId, ct);
         return Json(new { ok = true });
     }
 
