@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Reflect.Domain.Interfaces;
-using Reflect.Domain.Interfaces.Repositories;
-using Reflect.Web.Data.InMemory;
+using Reflect.Web.Data;
 using Reflect.Web.Services.Assistant;
 using Reflect.Web.Services.Ingestion;
 using Reflect.Web.Services.Simulation;
@@ -71,24 +70,10 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddScoped<IFacilityAccessService, StandinFacilityAccessService>(); // STAND-IN
 
-// ---- DEMO data: in-memory repositories seeded with synthetic data ----
-var store = new InMemoryProviderDashboardStore();
-SyntheticDataSeeder.Seed(store, DateTimeOffset.UtcNow);
-builder.Services.AddSingleton(store);
-builder.Services.AddScoped<IProviderProfileRepository, InMemoryProviderProfileRepository>();
-builder.Services.AddScoped<IProviderClientRepository, InMemoryProviderClientRepository>();
-builder.Services.AddScoped<IAppSessionRepository, InMemoryAppSessionRepository>();
-builder.Services.AddScoped<IMoodCheckInRepository, InMemoryMoodCheckInRepository>();
-builder.Services.AddScoped<IAssessmentResultRepository, InMemoryAssessmentResultRepository>();
-builder.Services.AddScoped<IObservationRepository, InMemoryObservationRepository>();
-builder.Services.AddScoped<IRtmTimeEntryRepository, InMemoryRtmTimeEntryRepository>();
-builder.Services.AddScoped<IIngestEventRepository, InMemoryIngestEventRepository>();
-builder.Services.AddScoped<IAccessAuditRepository, InMemoryAccessAuditRepository>();
-builder.Services.AddScoped<IClientNoteRepository, InMemoryClientNoteRepository>();
+// ---- Data: Azure SQL when ConnectionStrings:ReflectDb is set, otherwise in-memory synthetic data ----
+builder.AddDashboardData();
 builder.Services.AddScoped<Reflect.Web.Services.Audit.AuditLogger>();
-builder.Services.AddSingleton<Reflect.Web.Services.Notifications.NotificationReadState>();
 builder.Services.AddSingleton<Reflect.Web.Services.CheckIn.PhoneCheckInService>(); // DEMO: QR audience check-in
-builder.Services.AddSingleton<Reflect.Web.Services.Assistant.AssistantChatStore>(); // DEMO: in-memory chat history
 
 // ---- Live data: ingestion (API + simulator share IngestionService) ----
 builder.Services.AddScoped<IngestionService>();
@@ -104,6 +89,7 @@ else
     builder.Services.AddSingleton<IClinicalAssistant, OfflineClinicalAssistant>();
 
 var app = builder.Build();
+await app.InitializeDashboardDataAsync();
 
 // Behind a reverse proxy or tunnel (Azure App Service, Cloudflare Tunnel, ngrok, dev tunnels): trust X-Forwarded-Proto/For
 // so cookies are marked Secure and the QR code points at the public https URL. Off by default.

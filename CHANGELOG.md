@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 - 2026-12-22
+- Optional Azure SQL storage (EF Core). Set `ConnectionStrings:ReflectDb` to use it; without it the app stays in memory
+  as before. Creates its tables and loads the demo data on first start; `Database:ResetDemoData` reloads it.
+- Everything the repositories hold is saved, plus assistant conversations and read notifications.
+- Analytics, clinical, billing and audit tables sit in separate schemas. A tracking key can have only one live time
+  entry, so review time can't be saved twice.
+- `deploy-azure.ps1` asks for the connection string (optional) and stores it as an App Service setting.
+
 ## 0.9.0 - 2026-11-07
 - Client page: "Latest from Reflect" card with the newest sessions, questionnaires and readings. Items that arrived
   live in the last 30 minutes are marked New with their source (Live demo, Audience phone, Reflect app, Simulator)

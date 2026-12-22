@@ -12,9 +12,13 @@ The dashboard keeps **product analytics** and **clinical data** apart, as the us
 
 | Kind | Entities | Production source | Demo |
 |---|---|---|---|
-| Product analytics | `AppSession` | Firebase Analytics events (`session_start`, `module_open`, `module_complete`, `session_end`) exported to BigQuery, read through the secure API | In-memory |
-| Clinical | `ProviderClient`, `MoodCheckIn`, `AssessmentResult`, `Observation` | Azure SQL (`clinical` schema), written by Reflect.Api | In-memory |
-| Billing / documentation | `RtmTimeEntry`, `ProviderProfile` | Azure SQL, written by the web app (audit-logged) | In-memory |
+| Product analytics | `AppSession` | Firebase Analytics events (`session_start`, `module_open`, `module_complete`, `session_end`) exported to BigQuery, read through the secure API | In-memory, or Azure SQL |
+| Clinical | `ProviderClient`, `MoodCheckIn`, `AssessmentResult`, `Observation` | Azure SQL (`clinical` schema), written by Reflect.Api | In-memory, or Azure SQL |
+| Billing / documentation | `RtmTimeEntry`, `ProviderProfile` | Azure SQL, written by the web app (audit-logged) | In-memory, or Azure SQL |
+
+With `ConnectionStrings:ReflectDb` set, `Data/DashboardData.cs` registers the EF Core repositories in `Data/Sql/` instead of
+the in-memory ones. Schemas: `analytics` (sessions), `clinical` (clients, check-ins, assessments, observations, notes,
+incoming events, assistant chats, read notifications), `billing` (providers, time entries) and `audit` (access log).
 
 Analytics never carries clinical content: sessions join to clients only by `ClientUserId` inside the backend.
 No PHI goes to Firebase.

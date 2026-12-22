@@ -15,8 +15,31 @@ dotnet run --project src/Reflect.Web          # http://localhost:5080
 dotnet test                                   # xUnit tests for the RTM and clinical rules
 ```
 
-No database, secrets or external services are needed. Offline build without NuGet:
-`dotnet build src/Reflect.Web -p:RazorRuntimeCompilation=false`.
+By default no database, secrets or external services are needed: data is synthetic, in memory, and resets on restart.
+Offline build without NuGet: `dotnet build src/Reflect.Web -p:RazorRuntimeCompilation=false -p:SqlDatabase=false`.
+
+### Keep data in Azure SQL (optional)
+
+Set the `ReflectDb` connection string and the app uses Azure SQL instead of memory. Use your own SQL login's connection
+string (Azure portal > the database > Connection strings > ADO.NET, with the password filled in). It is a secret: never
+put it in `appsettings.json` or commit it.
+
+```bash
+dotnet user-secrets set "ConnectionStrings:ReflectDb" "<connection string>" --project src/Reflect.Web
+dotnet run --project src/Reflect.Web          # the log says "Data storage: Azure SQL"
+dotnet user-secrets remove "ConnectionStrings:ReflectDb" --project src/Reflect.Web   # back to in-memory
+```
+
+- The SQL server's firewall must allow your IP address (portal > the SQL server > Networking), and "Allow Azure services"
+  for a deployed App Service.
+- First start: the tables are created and the synthetic clients loaded. Later starts keep what is there.
+- Demo dates are relative to the day they were loaded, so they age. To start fresh, run once with the line below.
+  **It deletes everything in the dashboard's tables**, including notes and attested time, and reloads the demo data:
+  `dotnet run --project src/Reflect.Web -- --Database:ResetDemoData=true`
+- Tables are created only in an empty database. After changing an entity, add an EF Core migration or start with an
+  empty database.
+- Still in memory: QR check-in codes, the auto-simulator switch and sign-in lockouts.
+- Synthetic data only. Real patient data needs the production controls in `docs/ARCHITECTURE.md`.
 
 ### Turn on the AI assistant (optional)
 
@@ -84,7 +107,8 @@ docker run -p 8080:8080 -e Demo__Password=choose-a-password reflect-dashboard   
 The image runs in Production with strict CSP (`Csp__StrictScripts=true`) and trusts proxy headers
 (`Hosting__BehindProxy=true`) so cookies are Secure and the QR code uses the public https URL. Pass the AI key as an
 environment variable (`Assistant__ApiKey`) or an App Service setting, never in the image. For Azure App Service
-(Linux, container or code): set the same settings, enable HTTPS only, and use one instance (state is in memory).
+(Linux, container or code): set the same settings, enable HTTPS only, and use one instance (some state is always in memory). For Azure SQL also set
+`ConnectionStrings__ReflectDb`; `deploy-azure.ps1` asks for it.
 
 ## Screens (Area `Provider`; policies `ProviderOnly` for clinical screens, `FacilityAdminOnly` for billing totals)
 
@@ -140,7 +164,7 @@ unobtrusive 4.0.0, IBM Plex from IBM's official npm release).
 - `src/Reflect.Domain/Standins/` (BaseEntity, ICurrentUserService, EntityNotFoundException, date helpers)
 - `src/Reflect.Web/Standins/` (sign-in portal and cookie session, CurrentUserService, facility-access stand-in, CSP nonce, menu reader, exception filter, stand-in views)
 - `src/Reflect.Web/Views/Shared/_Layout.cshtml`, `wwwroot/standins/` (theme lookalike, sign-in styles)
-- `src/Reflect.Web/Data/InMemory/` (replace with EF Core repositories + a BigQuery-backed `IAppSessionRepository`)
+- `src/Reflect.Web/Data/InMemory/` (`Data/Sql/` has the EF Core repositories to move to Reflect.Infrastructure; add a BigQuery-backed `IAppSessionRepository`)
 - `src/Reflect.Web/Services/Simulation/` and the Live data demo screen (demo only); keep `Api/IngestController` + `IngestionService` (or move them to Reflect.Api)
 
 Then point the `ProviderOnly` policy at the real provider role and `FacilityAdminOnly` at `Facility_Admin`

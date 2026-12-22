@@ -18,6 +18,25 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.0" />
   </ItemGroup>
 
+  <!-- Azure SQL storage (EF Core). Pass -p:SqlDatabase=false to build without it (in-memory data only). -->
+  <PropertyGroup>
+    <SqlDatabase Condition="'$(SqlDatabase)' == ''">true</SqlDatabase>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SqlDatabase)' == 'true'">
+    <DefineConstants>$(DefineConstants);SQL_DATABASE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SqlDatabase)' == 'true'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.10" />
+    <!-- Pulled in by the SQL client at 9.0.4, which has known vulnerabilities (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SqlDatabase)' != 'true'">
+    <Compile Remove="Data\Sql\**\*.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Reflect.Domain\Reflect.Domain.csproj" />
   </ItemGroup>
